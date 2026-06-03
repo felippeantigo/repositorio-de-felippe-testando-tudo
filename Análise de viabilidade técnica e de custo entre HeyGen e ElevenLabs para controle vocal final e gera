@@ -1,0 +1,267 @@
+# Análise de viabilidade técnica e de custo entre HeyGen e ElevenLabs para controle vocal final e geração completa de vídeo
+
+## Resumo executivo
+
+Para um fluxo **end-to-end de vídeo final**, o **HeyGen é hoje a opção mais viável como plataforma principal**. A documentação oficial mostra uma pilha coesa para criação de vídeos com avatar, lip sync, tradução com re-render de boca, Voice APIs, assets, webhooks, Video Agent e sessões interativas em tempo real. Em termos práticos, ele já nasce como uma plataforma de **vídeo** com voz embutida, e não apenas como um motor de áudio. citeturn5view2turn38view1turn5view12turn22search2
+
+Para **controle vocal fino**, especialmente em **pt-BR**, a **ElevenLabs é superior na camada de voz**. Ela oferece TTS HTTP e WebSocket, speech-to-speech, clonagem de voz, dicionários de pronúncia, seed, parâmetros de continuidade entre trechos, modelos com latência ultrabaixa e SDKs oficiais Python/JavaScript. A família de modelos também é mais clara na segmentação entre baixa latência, alta fidelidade e expressividade. citeturn16view0turn16view3turn15view2turn27view0turn17view0turn15view4
+
+Para **gerar vídeo inteiro só com ElevenLabs**, a viabilidade é hoje **mais fraca e mais arriscada**. A empresa já expõe **Image & Video** e **Studio API**, mas esse stack visual está em **beta**, a Studio API está disponível “upon request”, e a própria documentação da ElevenLabs direciona integrações de avatar em tempo real para o **HeyGen LiveAvatar**, deixando claro que a renderização visual do avatar fica do lado do HeyGen. Além disso, a página de Dubbing informa que o **Dubbing v2 não está disponível via API no momento**, embora exista endpoint público `/v1/dubbing` para Dubbing v1, o que cria um ponto importante de ambiguidade/restrição operacional. citeturn15view9turn5view13turn15view8turn17view3turn24view0
+
+A conclusão mais robusta para um pipeline profissional é, portanto, a seguinte:
+
+- **HeyGen sozinho**: melhor quando você quer **uma única plataforma** para vídeo com avatar, lip sync e export final. citeturn5view2turn32search14turn38view2
+- **ElevenLabs sozinho**: melhor quando o produto final é **áudio** ou quando o vídeo é **experimental/beta** e você aceita incerteza maior de custo e maturidade. citeturn15view9turn24view0turn42view3
+- **Arquitetura híbrida ElevenLabs + HeyGen**: melhor escolha quando a prioridade é **qualidade e consistência vocal** na voz, mas o ativo final precisa ser **vídeo completo com avatar/lip sync confiável**. Essa combinação é, inclusive, suportada oficialmente dos dois lados por documentação de integração. citeturn33search10turn15view8
+
+## Escopo, premissas e método
+
+Esta análise priorizou **fontes oficiais** de documentação, pricing, políticas, help centers e páginas enterprise de ambas as plataformas. Onde havia material oficial em português, ele foi priorizado; ainda assim, a maior parte do conteúdo técnico atual permanece em inglês. citeturn30search4turn30search12turn18search8turn22search4
+
+Como o pedido não especifica duração exata do vídeo, resolução final, quantidade de idiomas-alvo nem tipo de avatar, adotei as seguintes **premissas explícitas** para os cenários de custo e viabilidade:
+
+- vídeo típico de **1 minuto** por peça;
+- saída principal em **pt-BR**;
+- **1080p**;
+- **1 locutor** por vídeo;
+- fluxo de produção automatizado via **API**;
+- sem trilha customizada, sem sound effects, sem edição humana quadro a quadro;
+- casos de uso centrados em **talking head / avatar-led video** e não em cinema generativo experimental. citeturn11view0turn11view1turn24view1
+
+Quando a documentação pública **não especifica** um detalhe importante, eu o trato como **não especificado** e evito preencher com suposição forte. Isso é especialmente relevante para **custo de vídeo beta da ElevenLabs**, SLAs públicos de latência do HeyGen e eventual disponibilidade de **deploy privado/on-prem** no HeyGen. citeturn15view9turn42view3turn40search8
+
+## Comparação detalhada de capacidades
+
+| Critério | HeyGen | ElevenLabs | Leitura prática | Fontes |
+|---|---|---|---|---|
+| **Controle de voz por API** | `GET /v3/voices`, `POST /v3/voices/speech`, `POST /v3/voices`, `POST /v3/voices/clone`; em `POST /v3/videos`, há `voice_settings` com `speed`, `pitch`, `volume`, `locale` e `engine_settings` (`similarity_boost`, `stability`, `style`, `use_speaker_boost`). | `POST /v1/text-to-speech/:voice_id`, WebSocket `/v1/text-to-speech/:voice_id/stream-input`, `POST /v1/speech-to-speech/:voice_id`, endpoints de voice settings e dublagem. | **ElevenLabs é mais forte em voz isolada**; **HeyGen integra voz ao render final** de vídeo. | citeturn12view0turn35view0turn37view1turn16view0turn16view3turn15view2turn29search0 |
+| **TTS em tempo real vs batch** | TTS explícito por HTTP em `POST /v3/voices/speech`; tempo real visual via Interactive Avatar/LiveKit, mas sem latência pública em ms. | HTTP batch e WebSocket; Flash v2.5 é posicionado para tempo real com ~75 ms; Multilingual/v3 têm latência mais alta. | Para **voz em tempo real**, ElevenLabs tem a oferta mais madura e mais quantificada publicamente. | citeturn12view0turn5view12turn16view12turn24view1turn15view1 |
+| **Clonagem de voz** | `POST /v3/voices/clone`; voz resultante pode ser usada em TTS e em vídeos; `GET /v3/voices?type=private` lista vozes clonadas privadas. | Instant Voice Cloning e Professional Voice Cloning; vozes clonadas e da Voice Library podem ser usadas por ID na API. | Ambos suportam; a **ElevenLabs tem ecossistema vocal mais amplo**, mas o HeyGen encaixa melhor a voz clonada no vídeo. | citeturn35view0turn36view0turn29search5turn24view0 |
+| **SSML** | Sim, com `input_type: "ssml"` no TTS e também em vídeo; suporte a `<break>` depende do campo `support_pause` da voz. | Parcial e dependente do modelo: a documentação de best practices afirma que **Eleven v3 não suporta SSML `<break>` tags**; outros fluxos usam `<break>`, mas excesso gera instabilidade. | Aqui o **HeyGen é mais direto** na documentação de SSML para o fluxo de vídeo. | citeturn12view0turn36view0turn41search1 |
+| **Controle de prosódia** | Speed no TTS (0,5×–2×); em vídeo, `speed`, `pitch`, `volume`, `locale` e settings de engine. | `stability`, `similarity_boost`, `style`, `speed`, `seed`, `language_code`, dicionários de pronúncia, continuidade entre chamadas (`previous_text`, `next_text`, `previous_request_ids`). | **ElevenLabs oferece controle prosódico e de consistência mais granular**. | citeturn12view2turn11view1turn37view1turn27view0turn27view2turn27view3turn29search0 |
+| **Lip sync** | Recurso nativo de primeira classe: `POST /v3/videos` aceita `audio_url`, existe `POST /v3/lipsyncs`, e `POST /v3/video-translations` faz tradução com lip sync. | Image & Video “even add lip-sync with audio”; para avatar em tempo real, a própria ElevenLabs integra com **HeyGen LiveAvatar**. | Para **lip sync operacional em produção**, HeyGen é significativamente mais maduro. | citeturn37view0turn32search6turn38view1turn15view9turn15view8 |
+| **Animação facial / avatar** | Núcleo do produto: Avatar IV, Avatar V, Photo Avatar, Digital Twin, Interactive Sessions com vídeo ao vivo. | Não há stack de avatar equivalente claramente central; Image & Video é beta, e a doc de LiveAvatar delega renderização visual ao HeyGen. | **HeyGen vence com folga** para face animation/avatars. | citeturn37view2turn32search14turn15view8turn15view9 |
+| **Modelos / modo de geração de vídeo** | `POST /v3/videos`; Video Agent (`POST /v3/video-agents`) para prompt-to-video; Avatar IV/V; tradução precision/speed. | Image & Video beta; ElevenCreative Studio API disponível sob solicitação. | ElevenLabs tem sinal de evolução em vídeo, mas **HeyGen já é plataforma de vídeo consolidada**. | citeturn32search14turn37view2turn38view2turn15view9turn5view13 |
+| **Inputs aceitos** | Assets e vídeos: MP4/WebM; imagens JPG/PNG; áudio WAV/MP3; Video Agent aceita até 20 anexos incluindo PDF. | TTS: texto; STS: arquivo de áudio; dubbing v1: MP3/MP4/WAV/MOV e outros inputs; Image & Video usa prompt e imagens de referência. | HeyGen aceita mais tipos diretamente no pipeline de vídeo; ElevenLabs cobre melhor a malha de áudio. | citeturn11view1turn38view2turn15view2turn16view7turn24view1turn15view9 |
+| **Outputs** | Vídeo em `mp4` ou `webm`; TTS retorna `audio_url`, `duration`, `word_timestamps`; captions via SRT. | Áudio em MP3/WAV/PCM/μ-law/A-law/Opus; TTS HTTP retorna arquivo de áudio; dubbing retorna projeto; output visual beta não tem formato publicamente detalhado com o mesmo nível. | Para vídeo final exportável e previsível, docs do HeyGen são mais concretas. | citeturn37view0turn37view4turn12view0turn27view0turn16view2turn15view9 |
+| **Idiomas e pt-BR** | Vozes nativas suportam **Português (Brasil, Portugal)**; tradução de vídeo em **175+ idiomas**. | Multilingual v2 suporta **Português (Brasil, Portugal)**; Flash v2.5 suporta 32 idiomas; v3, 70+; dubbing, 90+. | Ambos servem bem pt-BR; HeyGen é mais forte em **localização de vídeo**, ElevenLabs em **qualidade vocal multilíngue**. | citeturn39view0turn5view4turn17view1turn17view2turn15view5turn17view3 |
+| **Latência** | Interactive Sessions: “low-latency”; render assíncrono; guidance oficial indica que muitos vídeos terminam em ~1–5 min e que precision é mais lenta. | Flash v2.5: ~75 ms; Multilingual v2/v3: ~250–300 ms; WebSocket pode ter latência ligeiramente maior por buffering. | ElevenLabs domina **latência vocal**; HeyGen domina **orquestração audiovisual**. | citeturn22search8turn9search14turn38view2turn16view12turn24view1turn15view1 |
+| **Throughput / concorrência** | Pay-as-you-go API: **10 jobs de vídeo concorrentes**; Enterprise: **20+**. | TTS concorrente por plano: Free 4/2, Starter 6/3, Creator 10/5, Pro 20/10, Scale 30/15, Business 30/15 para Flash/Turbo vs demais modelos. | Para lotes grandes, os dois escalam; **HeyGen limita vídeo por job concorrente**, ElevenLabs explicita melhor a concorrência de TTS. | citeturn11view1turn11view2turn25view0 |
+| **SDKs e ferramentas oficiais** | Docs com exemplos em cURL, Python e Node; CLI oficial open source; menção ampla a “SDKs”, mas não encontrei catálogo público de SDK REST comparável ao da ElevenLabs nas páginas verificadas. | SDKs REST oficiais para Python e JavaScript; libs oficiais adicionais para Agents (React, React Native, Swift, Kotlin, Flutter). | **ElevenLabs é mais claro em SDKs oficiais**; HeyGen hoje é muito forte em CLI + endpoints + snippets. | citeturn12view0turn13search7turn34search10turn15view4turn29search6 |
+| **Planos e pricing públicos** | Web: Free, Creator, Pro, Business, Enterprise; API self-serve pay-as-you-go desde US$ 5. Web usa créditos; API usa wallet em USD. | Free, Starter, Creator, Pro, Scale, Business, Enterprise; créditos/mensalidade bem detalhados; API com pay-as-you-go por modelo. | Ambos têm entrada self-serve; **HeyGen é mais transparente em preço de vídeo por segundo**, ElevenLabs em preço de áudio por 1K caracteres/minuto. | citeturn6view2turn8view3turn11view0turn42view3turn24view1turn24view0 |
+| **Licença comercial e restrições** | O produto pago é posicionado para creators/business e remove watermark; o uso segue ToS, política de moderação, consentimento e regras biométricas. A formulação pública de “licença comercial por plano” é menos explícita do que na ElevenLabs. | Todos os planos pagos incluem licença comercial, **desde que você não esteja usando Beta Services**; Dubbing v2 tem restrições para filme/TV/VOD/entretenimento audiovisual profissional sem autorização enterprise; Image & Video usa provedores terceiros e tem termos específicos. | Ponto crítico: como **Image & Video está em beta**, o uso comercial pleno na ElevenLabs pode exigir validação jurídica adicional. | citeturn30search19turn18search15turn20view5turn18search10turn18search1turn21view0turn21view1turn15view9 |
+| **Privacidade, retenção e armazenamento** | FAQ diz que os dados do usuário não são usados para treino; DPA trata HeyGen como processor e prevê devolução/cópia e exclusão em até 30 dias sob solicitação; porém o ToS reserva processamento para billing, suporte, analytics, product development e R&D. | Por padrão, a ElevenLabs retém dados; Enterprise pode ativar **Zero Retention Mode**; em Agents, retenção default é **2 anos** e configurável; há **data residency** enterprise. | A governança da ElevenLabs está mais detalhada publicamente em retenção; no HeyGen, convém alinhar FAQ, ToS e DPA em contrato. | citeturn20view0turn5view11turn20view5turn20view2turn20view4turn5view9 |
+| **On-prem / deploy privado** | Não encontrei oferta pública equivalente a on-prem nas páginas oficiais verificadas; encontrei segurança enterprise, SSO e privacidade enterprise, mas não um produto local/on-prem documentado. | **On Prem Deployments** em early access para modelos selecionados; data residency enterprise em ambientes isolados. | Para requisitos fortes de residência/localização de dados, **ElevenLabs tem sinal público mais forte**. | citeturn40search8turn40search2turn5view8turn5view9 |
+| **Limitações e modos de falha conhecidos** | URLs precisam ser públicas; arquivos inválidos geram falhas; TTS limitado a 5.000 caracteres; áudio de avatar limitado a 10 min; nem toda voz suporta Starfish/SSML pause; precision traduz com latência maior. | Flash v2.5 pode tratar mal números/datas sem normalização; `style` pode aumentar latência e instabilidade; break tags em excesso podem causar ruído; Dubbing v2 não está via API; Image & Video ainda é beta. | Para **produção final**, HeyGen é mais previsível em vídeo; ElevenLabs exige mais cuidado fino de parametrização e governança de features beta. | citeturn11view1turn12view0turn38view2turn17view2turn41search0turn41search1turn17view3turn15view9 |
+| **Comunidade e suporte enterprise** | Community/Academy/How-to Guides; enterprise com priority support, dedicated customer success manager, onboarding e white-glove support. | Enterprise com dedicated support, SLAs, SSO, custom rate limits, MSAs, priority support; suporte por help center/e-mail e Discord oficial. | Ambos têm trilha enterprise; a ElevenLabs documenta melhor SLAs/rate limits; HeyGen enfatiza onboarding e CSM. | citeturn8view3turn40search2turn22search5turn24view0turn42view3turn23search2 |
+
+No nível de **viabilidade operacional**, o quadro é claro: se a pergunta for “qual dos dois consigo usar hoje para **produzir vídeos finais completos com avatar, boca sincronizada e export**?”, a resposta é **HeyGen**. Se a pergunta for “qual me dá o melhor **controle vocal final**, especialmente em sotaque, consistência, variação e tempo real?”, a resposta é **ElevenLabs**. citeturn5view2turn32search14turn16view0turn15view1turn17view0
+
+A documentação também mostra que o cenário **híbrido não é gambiarra**; ele é **oficialmente previsto**. O HeyGen documenta integração de vozes de terceiros, inclusive ElevenLabs, e a ElevenLabs documenta a integração com o LiveAvatar da HeyGen para experiências visuais em tempo real. Isso reduz o risco de lock-in artificial e favorece uma arquitetura “best of breed”. citeturn33search10turn15view8
+
+### Exemplos mínimos de chamadas de API
+
+Abaixo, exemplos mínimos e adaptados a partir dos endpoints oficiais, suficientes para validar o desenho técnico.
+
+**HeyGen — gerar áudio TTS**
+
+```bash
+curl -X POST "https://api.heygen.com/v3/voices/speech" \
+  -H "X-Api-Key: $HEYGEN_API_KEY" \
+  -H "Content-Type: application/json" \
+  -d '{
+    "text": "Olá, este é um teste em português do Brasil.",
+    "voice_id": "SEU_VOICE_ID",
+    "input_type": "ssml",
+    "locale": "pt-BR",
+    "speed": 1.0
+  }'
+```
+
+A resposta oficial retorna, entre outros campos, `audio_url`, `duration`, `request_id` e `word_timestamps`. citeturn12view0
+
+**HeyGen — criar vídeo final com avatar e controle vocal**
+
+```bash
+curl -X POST "https://api.heygen.com/v3/videos" \
+  -H "X-Api-Key: $HEYGEN_API_KEY" \
+  -H "Content-Type: application/json" \
+  -d '{
+    "type": "avatar",
+    "avatar_id": "SEU_AVATAR_ID",
+    "aspect_ratio": "16:9",
+    "output_format": "mp4",
+    "script": "Este vídeo foi gerado automaticamente.",
+    "voice_id": "SEU_VOICE_ID",
+    "voice_settings": {
+      "speed": 1.0,
+      "pitch": 0,
+      "volume": 1,
+      "locale": "pt-BR",
+      "engine_settings": {
+        "similarity_boost": 0.7,
+        "stability": 0.6,
+        "style": 0.2,
+        "use_speaker_boost": true
+      }
+    },
+    "engine": { "type": "avatar_v" }
+  }'
+```
+
+A resposta documentada retorna `video_id`, `status` e `output_format`. citeturn37view1turn37view4
+
+**ElevenLabs — TTS HTTP com voice settings**
+
+```bash
+curl -X POST "https://api.elevenlabs.io/v1/text-to-speech/SEU_VOICE_ID?output_format=mp3_44100_128" \
+  -H "xi-api-key: $ELEVENLABS_API_KEY" \
+  -H "Content-Type: application/json" \
+  -d '{
+    "text": "Olá, este é um teste em português do Brasil.",
+    "model_id": "eleven_multilingual_v2",
+    "language_code": "pt",
+    "voice_settings": {
+      "stability": 0.55,
+      "similarity_boost": 0.8,
+      "style": 0.1,
+      "speed": 1.0
+    }
+  }' --output saida.mp3
+```
+
+A resposta é o arquivo de áudio gerado. citeturn16view0turn27view0
+
+**ElevenLabs — WebSocket para TTS em streaming**
+
+```text
+WSS wss://api.elevenlabs.io/v1/text-to-speech/SEU_VOICE_ID/stream-input
+Mensagem inicial:
+{
+  "text": " ",
+  "voice_settings": {
+    "speed": 1.0,
+    "stability": 0.5,
+    "similarity_boost": 0.8
+  },
+  "xi_api_key": "SUA_CHAVE"
+}
+```
+
+Esse fluxo é adequado quando o texto chega em chunks e quando alinhamento textual-áudio é importante. citeturn16view3turn16view5
+
+**ElevenLabs — speech-to-speech para preservar performance**
+
+```bash
+curl -X POST "https://api.elevenlabs.io/v1/speech-to-speech/SEU_VOICE_ID" \
+  -H "xi-api-key: $ELEVENLABS_API_KEY" \
+  -F "audio=@take_original.wav" \
+  -F "model_id=eleven_multilingual_sts_v2"
+```
+
+Esse endpoint é uma boa opção quando você quer **capturar a interpretação humana** de uma gravação base e convertê-la para uma voz-alvo. citeturn15view2
+
+## Viabilidade arquitetural e operacional
+
+**HeyGen sozinho** é tecnicamente viável para o ciclo completo: selecionar/criar avatar, escolher/clonar voz, gerar vídeo, aplicar lip sync, traduzir com re-render de boca, acompanhar jobs por polling/webhook e escalar por concorrência de vídeo. Para equipes que querem **menos peças** e **menos acoplamento**, esta é a opção mais reta. citeturn35view0turn37view2turn38view1turn11view1turn13search8
+
+O principal limite do HeyGen, comparado com ElevenLabs, é que o controle de voz é **bom, mas menos sofisticado** como plataforma vocal standalone. Ele expõe speed, pitch, volume, locale, SSML e alguns engine settings, porém a ElevenLabs documenta uma camada bem mais densa de voz: estabilidade, similaridade, estilo, seed, continuidade entre trechos, dicionários de pronúncia e WebSocket para streaming de texto parcial. Se o seu problema principal é “quero controlar a voz como produto”, a ElevenLabs tende a ser melhor. citeturn37view1turn12view0turn27view0turn29search0turn15view1
+
+**ElevenLabs sozinho** é convincente para áudio, locução, voice cloning, speech-to-speech e dublagem de mídia existente. Mas, para o caso específico de **vídeo final com avatar e consistência audiovisual**, a oferta pública ainda parece menos previsível. O bloco de **Image & Video** está em beta, a Studio API depende de liberação sob demanda, e a trilha de avatar em tempo real explicitamente usa HeyGen LiveAvatar como camada visual. Isso significa que, hoje, a ElevenLabs parece mais próxima de ser um **motor vocal e mídia criativa em expansão** do que uma plataforma fechada e madura de avatar video equivalente ao HeyGen. citeturn15view9turn5view13turn15view8
+
+A **arquitetura híbrida** é a mais interessante quando você precisa de:
+
+- **voz premium e consistente** em pt-BR;
+- **controle fino** sobre estabilidade, similaridade e estilo;
+- **vídeo final com avatar/lip sync** confiável;
+- separação limpa entre **camada de voz** e **camada de vídeo**. citeturn17view1turn27view0turn37view1turn32search6
+
+A arquitetura que eu recomendo, para a maioria dos casos profissionais, é:
+
+```mermaid
+sequenceDiagram
+    autonumber
+    participant CMS as CMS/Orquestrador
+    participant Script as Pipeline de roteiro/QA
+    participant EL as ElevenLabs
+    participant HG as HeyGen
+    participant CDN as Armazenamento/CDN
+    participant Rev as Revisão humana opcional
+
+    CMS->>Script: enviar brief + roteiro pt-BR
+    Script->>EL: TTS ou Speech-to-Speech
+    EL-->>Script: áudio final + metadados de voz
+    Script->>HG: criar asset de áudio / criar vídeo com avatar
+    HG-->>CMS: video_id / status=pending
+    CMS->>HG: polling ou webhook callback
+    HG-->>CDN: vídeo final mp4/webm + captions
+    CDN-->>Rev: preview/revisão
+    Rev-->>CMS: aprovar ou solicitar ajuste
+
+    alt Localização adicional
+        CMS->>HG: video-translations (speed/precision)
+        HG-->>CDN: versões localizadas com lip sync
+    else Dublagem de material já existente
+        CMS->>EL: dubbing/voice pipeline
+        EL-->>CDN: faixa ou mídia dublada
+    end
+```
+
+Esse desenho preserva o melhor de cada stack: **ElevenLabs para voz** e **HeyGen para vídeo**. Ele também facilita fallback: se a qualidade do TTS caiu, você troca o modelo/voice settings na ElevenLabs sem reescrever a parte visual; se o avatar precisa trocar ou o lip sync precisa subir de fidelity, você muda o modo do HeyGen sem mexer na camada vocal. citeturn16view0turn15view2turn37view1turn38view2turn32search6
+
+## Custos estimados e cenários de uso
+
+Há duas camadas de preço relevantes aqui: **planos / tiers** e **custo operacional por unidade**.
+
+No **HeyGen web**, os planos públicos mais relevantes são: **Creator US$ 29/mês com 600 créditos**, **Pro US$ 49/mês com 1.000 créditos**, **Business US$ 149/mês com 1.500 créditos**. Em web, vídeos com Avatar IV/V custam **20 créditos/min**, e tradução com lip sync custa **5 créditos/min**; portanto, em ordem de grandeza, Creator cobre ~30 min/mês de Avatar IV/V, Pro ~50 min/mês e Business ~75 min/mês, sem considerar outros recursos que consumam créditos. citeturn8view3turn6view3
+
+No **HeyGen API self-serve**, o custo é mais claro em USD por segundo: **Photo Avatar 1080p = US$ 0,05/s (~US$ 3/min)**; **Studio Avatar/Digital Twin 1080p = US$ 0,0667/s (~US$ 4/min)**; **Video Agent prompt-to-video = US$ 0,0333/s (~US$ 2/min)**; **Video Translation lip sync speed = US$ 0,0333/s (~US$ 2/min)**; **precision = US$ 0,0667/s (~US$ 4/min)**; **Starfish TTS = US$ 0,000667/s**. citeturn11view0
+
+Na **ElevenLabs**, os planos públicos de criação incluem **Starter US$ 6**, **Creator US$ 11**, **Pro US$ 99**, **Scale US$ 299**, **Business US$ 990**, com créditos mensais crescentes. No pricing de API, **Flash/Turbo TTS** custa **US$ 0,05 por 1.000 caracteres**, **Multilingual v2 / v3** custa **US$ 0,10 por 1.000 caracteres**, **Voice Changer** custa **US$ 0,12/min**, e **Dubbing v1** custa **US$ 0,33/min com watermark** ou **US$ 0,50/min sem watermark**. A documentação pública pesquisada **não expõe uma tarifa operacional equivalente e estável para gerar vídeo completo via Image & Video API**, o que impede uma estimativa end-to-end de vídeo com a mesma confiança do HeyGen. citeturn42view3turn24view1turn24view0
+
+### Estimativas de cenário com premissas explícitas
+
+As estimativas abaixo são **inferências minhas** feitas sobre as tarifas públicas oficiais, sob a premissa de **1 minuto por vídeo, 1080p, 1 idioma, 1 locutor**. citeturn11view0turn24view1
+
+| Cenário | Volume mensal | HeyGen end-to-end | Híbrido ElevenLabs + HeyGen | ElevenLabs sozinho para vídeo final |
+|---|---:|---:|---:|---|
+| **Piloto** | 5 vídeos curtos | **~US$ 15–20** por mês usando Photo Avatar ou Studio Avatar | **~US$ 15,25–20,50** por mês se o TTS for Flash/Multilingual e o vídeo final ficar no HeyGen | **Indeterminado publicamente** para vídeo final; para áudio apenas, TTS ficaria em ~US$ 0,25–0,50 |
+| **Produção pequena** | 100 vídeos | **~US$ 300–400** | **~US$ 305–410** | **Indeterminado publicamente**; se fosse só dublar vídeos já existentes: ~US$ 33 com watermark ou ~US$ 50 sem watermark usando Dubbing v1 |
+| **Produção grande** | 1.000 vídeos | **~US$ 3.000–4.000** | **~US$ 3.050–4.100** | **Indeterminado publicamente** para vídeo gerativo final |
+
+Essas contas mostram algo importante: **a voz premium da ElevenLabs custa muito pouco perto do custo do vídeo**. Em outras palavras, a decisão de ir para um stack híbrido normalmente **não explode o orçamento**; ela aumenta o custo unitário só marginalmente, enquanto compra uma melhora perceptível na camada vocal. citeturn24view1turn11view0
+
+O que **altera drasticamente** a conta mensal não é a voz, mas sim:
+
+- tipo de avatar no HeyGen;
+- resolução;
+- número de idiomas-alvo;
+- se você usa tradução speed ou precision;
+- se o pipeline é para **criar** vídeo com avatar ou apenas para **dublar** vídeo já existente. citeturn11view0turn38view2turn24view0
+
+Dois multiplicadores rápidos ajudam no planejamento:
+
+- cada **idioma adicional** em tradução com lip sync no HeyGen adiciona cerca de **~US$ 2/min (speed)** ou **~US$ 4/min (precision)**; citeturn11view0turn11view2
+- se o caso for **dublagem de material já existente**, a ElevenLabs Dubbing v1 pode ser muito barata por minuto, mas ela **não substitui** um motor confiável de vídeo com avatar. citeturn24view0turn17view3turn15view8
+
+## Riscos, restrições e recomendação final
+
+O maior risco de um projeto **ElevenLabs-only** para vídeo final hoje não é qualidade de voz; é **maturidade e previsibilidade da camada visual**. O fato de **Image & Video estar em beta**, de a Studio API depender de liberação específica e de a integração de avatar em tempo real usar HeyGen como renderizador visual indica que a oferta ainda não tem a mesma maturidade do HeyGen como plataforma de vídeo final. Além disso, a própria política comercial da ElevenLabs diz que planos pagos têm licença comercial **desde que não sejam Beta Services**, o que torna prudente uma validação jurídica extra se você planeja usar intensamente Image & Video em produção comercial. citeturn15view9turn5view13turn15view8turn18search1
+
+Também há risco jurídico específico na ElevenLabs para **Dubbing v2**, porque os termos oficiais restringem certos usos em filme, TV, streaming/VOD e entretenimento audiovisual profissional sem autorização enterprise. Se o seu output entrar em categorias mais próximas de broadcasting/licenciamento audiovisual profissional, isso precisa ser tratado antes do go-live. citeturn21view0
+
+No **HeyGen**, o risco central não está na viabilidade do vídeo, mas em **governança documental**. Publicamente, o FAQ afirma que os dados do usuário não são usados para treinamento, enquanto o ToS reserva processamento de dados pessoais para analytics, product development e AI model R&D. Isso não invalida o produto, mas indica que, para uso corporativo sensível, o comprador deve se apoiar no **DPA/ordem comercial** para garantir redação contratual coerente com o caso de uso, especialmente quando houver biometria, likeness e consentimento de avatar. citeturn20view0turn20view5turn20view1turn5view11
+
+Em **falhas de produção**, o HeyGen tende a falhar de forma mais previsível: URL não pública, arquivo malformado, limite de input, job assíncrono, 429 por limite de concorrência. Já a ElevenLabs tem mais pontos sutis na voz: números mal normalizados em Flash, instabilidade por `style` alto, break tags em excesso e efeitos de latência quando você habilita controles que aumentam fidelidade. Isso não a torna pior; apenas exige mais engenharia fina na camada vocal. citeturn11view1turn26view2turn17view2turn41search0turn41search1turn41search2
+
+A recomendação final, portanto, é:
+
+**Se você precisa escolher uma única plataforma para entregar vídeo final agora, escolha HeyGen.** Ele é o fluxo mais coeso, maduro e previsível para avatar video, lip sync e export final. citeturn5view2turn38view1turn22search2
+
+**Se a sua principal exigência é controle vocal final, consistência de voz clonada e fine-tuning em pt-BR, use ElevenLabs na camada de voz.** citeturn17view1turn27view0turn29search0
+
+**Se você quer o melhor resultado prático e comercial, adote arquitetura híbrida: ElevenLabs para voz; HeyGen para vídeo.** Essa é a combinação que melhor equilibra qualidade vocal, maturidade audiovisual, custo operacional e flexibilidade de produto. Em termos estratégicos, ela também reduz lock-in: se a camada de voz ou a camada visual evoluir, você substitui uma sem reescrever a outra. citeturn33search10turn15view8turn11view0turn24view1
+
+As principais **questões em aberto / limitações** da pesquisa são poucas, mas relevantes: a ElevenLabs não expõe publicamente, nas páginas verificadas, uma tarifa operacional clara para **vídeo final gerado por Image & Video**; a disponibilidade pública de **on-prem/private deployment** do HeyGen não apareceu nas fontes oficiais examinadas; e a tensão entre FAQ/ToS do HeyGen em temas de uso de dados merece fechamento contratual em ambiente enterprise. citeturn15view9turn40search8turn20view0turn20view5
+
+As **fontes oficiais principais** usadas nesta análise incluem a documentação de desenvolvedores e pricing do **HeyGen**; a documentação, pricing, help center e service-specific terms da **ElevenLabs**; e materiais oficiais complementares em português quando disponíveis. citeturn5view2turn11view0turn38view2turn42view3turn24view1turn21view0turn21view1turn18search8turn30search12
